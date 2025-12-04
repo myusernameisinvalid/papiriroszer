@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom'
+import { Detail } from './Detail'
 import reactLogo from './assets/react.svg'
 import viteLogo from '/vite.svg'
 import schoolLogo from './assets/kando.jpg'
@@ -6,32 +8,120 @@ import './App.css'
 
 export const App = () => {
   const [count, setCount] = useState(0)
+  const [items, setItems] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+  const [selectedItem, setSelectedItem] = useState(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState(null)
+
+  const API_BASE = 'http://192.168.40.153:3005'
+  const navigate = useNavigate?.() // csak router contextben lesz értelme
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const fetchItems = async () => {
+      setLoading(true)
+      setError(null)
+      try {
+        const res = await fetch(`${API_BASE}/items`, { signal: controller.signal })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const data = await res.json()
+        if (data.status && data.status !== 'ok') {
+          throw new Error(`API status: ${data.status}`)
+        }
+        setItems(data.items || data)
+      } catch (err) {
+        if (err.name !== 'AbortError') setError(err.message)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchItems()
+    return () => controller.abort()
+  }, [])
+
+  const fetchItemById = async (id) => {
+    setSelectedItem(null)
+    setDetailError(null)
+    setDetailLoading(true)
+    try {
+      const res = await fetch(`${API_BASE}/items/${id}`)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      if (data.status && data.status !== 'ok') {
+        throw new Error(`API status: ${data.status}`)
+      }
+      setSelectedItem(data.item || data)
+    } catch (err) {
+      setDetailError(err.message)
+    } finally {
+      setDetailLoading(false)
+    }
+  }
 
   return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-        <a href="https://www.kkszki.hu" target="_blank"><img src={schoolLogo} alt="Iskola logó" width="200" /></a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          a számláló állása: {count}
-        </button>
-        <p>
-          Módosítsd az <code>src/App.jsx</code>-t és mentsd le, hogy tesztelhesd a HMR-t!
-        </p>
-      </div>
-      <p className="read-the-docs">
-         Kattints a React, a Kandó, vagy a Vite logókra, további információkért!
-      </p>
-    </>
+    <Routes>
+      <Route path="/" element={
+        <>
+          <div>
+            <a href="https://vite.dev" target="_blank">
+              <img src={viteLogo} className="logo" alt="Vite logo" />
+            </a>
+            <a href="https://react.dev" target="_blank">
+              <img src={reactLogo} className="logo react" alt="React logo" />
+            </a>
+            <a href="https://www.kkszki.hu" target="_blank"><img src={schoolLogo} alt="Iskola logó" width="200" /></a>
+          </div>
+          <h1>Vite + React</h1>
+          <div className="card">
+            <button onClick={() => setCount((count) => count + 1)}>
+              a számláló állása: {count}
+            </button>
+            <p>
+              Módosítsd az <code>src/App.jsx</code>-t és mentsd le, hogy tesztelhesd a HMR-t!
+            </p>
+          </div>
+
+          <section style={{marginTop:20}}>
+            <h2>Items</h2>
+            {loading && <p>Töltés...</p>}
+            {error && <p style={{color:'red'}}>Hiba: {error}</p>}
+            {!loading && !error && (
+              <>
+                {Array.isArray(items) && items.length === 0 && <p>Nincsenek elemek.</p>}
+                {Array.isArray(items) ? (
+                  <ul>
+                    {items.map(item => (
+                      <li key={item.id ?? item._id ?? JSON.stringify(item)} style={{marginBottom:8}}>
+                        <strong>{item.name ?? item.title ?? `ID: ${item.id ?? item._id ?? 'ismeretlen'}`}</strong>
+                        {' '}
+                        <button onClick={() => navigate(`/detail/${item.id ?? item._id ?? item}`)} style={{marginLeft:8}}>Részletek</button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <pre>{JSON.stringify(items, null, 2)}</pre>
+                )}
+              </>
+            )}
+          </section>
+
+          <p className="read-the-docs">
+            Kattints a React, a Kandó, vagy a Vite logókra, további információkért!
+          </p>
+        </>
+      } />
+      <Route path="/detail/:id" element={<Detail />} />
+    </Routes>
   )
 }
 
-export default App
+const AppWithRouter = () => (
+  <BrowserRouter>
+    <App />
+  </BrowserRouter>
+)
+
+export default AppWithRouter
